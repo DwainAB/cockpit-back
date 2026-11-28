@@ -21,7 +21,8 @@ export type AgentKind =
   | 'communication'
   | 'support'
   | 'analyst'
-  | 'finance';
+  | 'finance'
+  | 'pharmacist';
 export type AgentAvailability = 'available' | 'busy' | 'offline';
 export type AgentProvider = 'openrouter' | 'claude';
 
@@ -94,7 +95,7 @@ export type Actor = 'me' | 'system' | string;
 export type ProjectStatus = 'active' | 'paused' | 'planned' | 'done';
 
 /** Sections disponibles dans un projet. */
-export type ProjectModule = 'restaurants' | 'production' | 'communication';
+export type ProjectModule = 'restaurants' | 'production' | 'communication' | 'diagnoskin';
 
 export interface MemoryNote {
   id: string;
@@ -722,6 +723,50 @@ export interface Conversation {
   suggestions: string[];
   /** Discussion éditoriale de la semaine : dates à remplir et posts créés une fois les idées validées. */
   editorial?: { week: string; slots: ISODate[]; networks: Network[]; confirmedAt?: ISODate; contentIds: string[] };
+  /** Conception d'un questionnaire Diagnoskin avec l'agent : dernière version proposée, puis questionnaire créé. */
+  questionnaire?: QuestionnaireDesign;
+}
+
+/* ---------- Conception de questionnaires Diagnoskin en discussion ---------- */
+
+/** Option de réponse, telle que l'agent la rédige : identifiants lisibles plutôt que positions. */
+export interface QuestionnaireSpecOption {
+  /** Identifiant unique dans le questionnaire (ex. « q1-grasse »), cité par les sauts et les conditions. */
+  id: string;
+  label: string;
+  /** Tag d'orientation (ex. « Hydratation & Barrière »). */
+  tag?: string;
+  /** Si choisie : aller directement à cette question (suivante uniquement). */
+  goto?: string;
+  /** Si choisie : terminer le parcours en affichant ce message au patient. */
+  end?: string;
+}
+
+export interface QuestionnaireSpecQuestion {
+  id: string;
+  title: string;
+  format: 'SINGLE' | 'MULTIPLE' | 'SCALE';
+  options: QuestionnaireSpecOption[];
+  /** Conditions d'affichage : chaque groupe = « l'une de ces options » ; tous les groupes requis. Absent = toujours posée. */
+  showIf?: string[][];
+}
+
+export interface QuestionnaireSpec {
+  name: string;
+  description?: string;
+  section: 'ESSENTIELS' | 'SPECIALISES';
+  tags: string[];
+  questions: QuestionnaireSpecQuestion[];
+}
+
+export interface QuestionnaireDesign {
+  /** Dernière version complète proposée par l'agent (null tant qu'il n'en a pas proposé). */
+  spec: QuestionnaireSpec | null;
+  /** Nombre de versions proposées depuis le début de la discussion. */
+  version: number;
+  updatedAt?: ISODate;
+  /** Questionnaire créé dans Diagnoskin à partir de cette discussion. */
+  created?: { id: string; name: string; at: ISODate };
 }
 
 export interface NewConversationInput {

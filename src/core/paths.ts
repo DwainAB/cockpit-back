@@ -31,4 +31,12 @@ export const paths = {
   draft: (id: string) => `/p/${RESTAURANT_PROJECT}/production/${id}`,
   communication: (projectId: string) => `/p/${projectId}/communication`,
   content: (projectId: string, contentId: string) => `/p/${projectId}/communication/${contentId}`,
+  /* Administration Diagnoskin (accueil = page du projet) */
+  pharmacies: () => `/p/${PROJECT_IDS.diagnoskin}/pharmacies`,
+  pharmacy: (id: string) => `/p/${PROJECT_IDS.diagnoskin}/pharmacies/${id}`,
+  analytics: () => `/p/${PROJECT_IDS.diagnoskin}/analyses`,
+  questionnaires: () => `/p/${PROJECT_IDS.diagnoskin}/questionnaires`,
+  questionnaire: (id: string) => `/p/${PROJECT_IDS.diagnoskin}/questionnaires/${id}`,
+  newQuestionnaire: () => `/p/${PROJECT_IDS.diagnoskin}/questionnaires/nouveau`,
+  editQuestionnaire: (id: string) => `/p/${PROJECT_IDS.diagnoskin}/questionnaires/${id}/modifier`,
 };

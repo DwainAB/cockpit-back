@@ -55,6 +55,10 @@ export const config = {
   /** Compte admin Yumco : gestion de la carte et des utilisateurs d'un restaurant, consultation des commandes. */
   yumcoAdminEmail: process.env.YUMCO_ADMIN_EMAIL ?? '',
   yumcoAdminPassword: process.env.YUMCO_ADMIN_PASSWORD ?? '',
+  /* API Diagnoskin (server) : administration des pharmacies, des questionnaires et de l'activité, avec un compte ADMIN */
+  diagnoskinApiUrl: (process.env.DIAGNOSKIN_API_URL ?? 'http://localhost:4200/api').replace(/\/$/, ''),
+  diagnoskinAdminEmail: process.env.DIAGNOSKIN_ADMIN_EMAIL ?? '',
+  diagnoskinAdminPassword: process.env.DIAGNOSKIN_ADMIN_PASSWORD ?? '',
   /** Intervalle de récupération des questionnaires remplis depuis un lien. */
   importIntervalMs: Number(process.env.IMPORT_INTERVAL_MS ?? 60_000),
   /** Taille maximale d'une image envoyée (Mo). */

@@ -1,0 +1,99 @@
+# Projet local cockpit : API Express (server) + sa base PostgreSQL (db) + API Diagnoskin (diagnoskin).
+#   docker compose -f docker-compose.local.yml up -d
+# Ensuite : démarrer / arrêter le projet « cockpit » depuis Docker Desktop.
+# Hôte : API sur 4000, aperçus des sites sur 4100, PostgreSQL sur 5434 (cockpit/cockpit), Diagnoskin sur 4200, MySQL Diagnoskin sur 3312 (dev/dev, root/root).
+# Diagnoskin doit être à côté du cockpit : ../../Diagnoskin/server (dossier « projet perso »).
+# Le front reste hors Docker : npm run dev:frontend à la racine (http://localhost:5173).
+name: cockpit
+services:
+  db:
+    image: postgres:16
+    container_name: cockpit-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: cockpit
+      POSTGRES_PASSWORD: cockpit
+      POSTGRES_DB: cockpit
+    ports:
+      - "5434:5432" # 5432 = Postgres Homebrew, 5433 = lylo-back
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cockpit -d cockpit"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  server:
+    container_name: cockpit-server
+    image: node:24-slim
+    working_dir: /app
+    # npm ci dans le conteneur : les binaires natifs (esbuild, onnxruntime-node) du node_modules macOS
+    # ne tournent pas sous Linux, d'où le volume node_modules séparé.
+    # Les migrations de la base sont appliquées au démarrage de l'API (migrateCockpitDb).
+    command: sh -c "npm ci --no-audit --no-fund && npx tsx watch --clear-screen=false src/index.ts"
+    depends_on:
+      db:
+        condition: service_healthy
+      diagnoskin:
+        condition: service_started
+    ports:
+      - "4000:4000"
+      - "4100:4100"
+    # Pas d'env_file : l'API charge elle-même /app/.env (monté ci-dessous) ;
+    # les variables ci-dessous sont prioritaires sur le .env.
+    environment:
+      PORT: "4000"
+      PREVIEW_PORT: "4100"
+      COCKPIT_DATABASE_URL: postgresql://cockpit:cockpit@db:5432/cockpit
+      DIAGNOSKIN_API_URL: http://diagnoskin:4200/api
+    volumes:
+      - .:/app
+      - server_node_modules:/app/node_modules
+
+  # Copie locale de la base Diagnoskin (Railway n'est plus jamais utilisée en local).
+  # Remplissage / rafraîchissement : ./scripts/sync-diagnoskin-db.sh (lecture seule côté Railway).
+  diagnoskin-db:
+    image: mysql:8.4
+    container_name: cockpit-diagnoskin-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: diagnoskin
+      MYSQL_USER: dev
+      MYSQL_PASSWORD: dev
+    ports:
+      - "3312:3306" # 3310 = sdp-dashboard, 3311 = polux
+    volumes:
+      - diagnoskin_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # API Diagnoskin (projet ../../Diagnoskin/server), nécessaire au module Diagnoskin du cockpit.
+  diagnoskin:
+    container_name: cockpit-diagnoskin
+    image: node:24-slim
+    working_dir: /app
+    # openssl : requis par Prisma. Migrations appliquées au démarrage (base locale uniquement).
+    command: sh -c "(command -v openssl >/dev/null || (apt-get update -qq && apt-get install -y -qq openssl >/dev/null)) && npm ci --no-audit --no-fund && npx prisma generate && npx prisma migrate deploy && npm run dev"
+    depends_on:
+      diagnoskin-db:
+        condition: service_healthy
+    ports:
+      - "4200:4200"
+    # Prioritaires sur le .env de Diagnoskin (dotenv n'écrase pas) → jamais la base Railway.
+    environment:
+      PORT: "4200"
+      DATABASE_URL: mysql://dev:dev@diagnoskin-db:3306/diagnoskin
+    volumes:
+      - ../../Diagnoskin/server:/app
+      - diagnoskin_node_modules:/app/node_modules
+
+volumes:
+  db_data:
+  server_node_modules:
+  diagnoskin_node_modules:
+  diagnoskin_db_data:

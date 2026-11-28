@@ -221,3 +221,70 @@ export const ordersQuery = z.object({
   date_from: isoDay.optional(),
   date_to: isoDay.optional(),
 });
+
+/* ---------- Administration Diagnoskin (pharmacies, catalogues, questionnaires, activité) ---------- */
+
+export const activityPeriodQuery = z.object({ period: z.enum(['today', '7d', '30d']).default('today') });
+export const searchQuery = z.object({ q: z.string().trim().max(100).optional() });
+export const pharmacyBody = z.object({
+  name: text(200),
+  slug: z.string().trim().max(120).optional(),
+  address: z.string().trim().max(300).optional(),
+  city: z.string().trim().max(120).optional(),
+});
+export const pharmacistBody = z.object({ email, fullName: text(200), password: z.string().min(8).max(200) });
+export const pharmacyProductBody = z.object({
+  name: z.string().trim().max(300).optional(),
+  brandName: z.string().trim().max(200).optional(),
+  rangeName: z.string().trim().max(200).optional(),
+  price: z.number().nonnegative().optional(),
+  imageUrl: z.string().trim().url().max(2000).optional(),
+  stock: z.number().int().nonnegative().optional(),
+  cip: z.string().trim().max(30).optional(),
+  status: z.enum(['ACTIVE', 'OUT_OF_STOCK', 'DISABLED']).optional(),
+});
+const questionOptionBody = z.object({
+  label: text(500),
+  tagLabel: z.string().trim().max(120).optional(),
+  tagIcon: z.string().trim().max(80).optional(),
+  jumpToQuestionIndex: z.number().int().nonnegative().nullable().optional(),
+  endsQuestionnaire: z.boolean().default(false),
+  endsQuestionnaireMessage: z.string().trim().max(1000).nullable().optional(),
+  endsQuestionnaireIcon: z.string().trim().max(80).nullable().optional(),
+});
+const point = z.object({ x: z.number().finite(), y: z.number().finite() });
+const questionnaireLayout = z.object({
+  start: point.optional(),
+  complete: point.optional(),
+  questions: z.array(point.nullable()).max(500),
+  ends: z.array(point.extend({ message: z.string().max(1000), icon: z.string().max(80) })).max(200),
+});
+export const questionnaireBody = z.object({
+  name: text(200),
+  description: z.string().trim().max(2000).optional(),
+  section: z.enum(['ESSENTIELS', 'SPECIALISES']),
+  isActive: z.boolean().optional(),
+  tags: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+  questions: z
+    .array(
+      z.object({
+        title: text(500),
+        format: z.enum(['SINGLE', 'MULTIPLE', 'SCALE']),
+        options: z.array(questionOptionBody).max(30),
+        requiredOptions: z
+          .array(z.object({ questionIndex: z.number().int().nonnegative(), optionIndex: z.number().int().nonnegative(), group: z.number().int().min(0).max(19).default(0) }))
+          .optional(),
+        /** Suite quelle que soit la réponse (éditeur en graphe). */
+        nextQuestionIndex: z.number().int().nonnegative().nullable().optional(),
+        /** Fin normale du parcours après cette question (récap + analyse IA). */
+        endsAfter: z.boolean().optional(),
+      }),
+    )
+    .min(1)
+    .max(500),
+  /** Disposition de l'éditeur en graphe, stockée telle quelle par Diagnoskin. */
+  layout: questionnaireLayout.nullable().optional(),
+});
+export const questionnaireStatusBody = z.object({ isActive: z.boolean() });
+export const questionnaireConversationBody = z.object({ agentId: text(80) });
+export const questionnaireLinkBody = z.object({ id: text(80), name: text(200) });
