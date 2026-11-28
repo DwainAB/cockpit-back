@@ -5,5 +5,6 @@ export * from './labels';
 export * from './workflow';
 export * from './paths';
 export * from './domain';
+export * from './questionnaires';
 export * from './simulator';
 export { createSeed, simulatedReplies, DEFAULT_STEP_AGENTS, standardTests, AGENT, PROJECT, type Seed } from './mocks';

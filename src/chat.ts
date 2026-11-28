@@ -1,9 +1,10 @@
 /** Réponses des agents dans les discussions, avec le modèle « conversations » de chaque agent (page Agents). */
 import type Anthropic from '@anthropic-ai/sdk';
-import { addAgentMemory, addPostIdeas, CHAT_HISTORY_LIMIT, type Agent, type Conversation, type Db, failAgentReply, pushAgentReply, specialtyLabel } from './core';
+import { addAgentMemory, addPostIdeas, CHAT_HISTORY_LIMIT, type Agent, type Conversation, type Db, failAgentReply, pushAgentReply, setQuestionnaireSpec, specialtyLabel, uid } from './core';
 import { isKnownMemory, memoryContext, searchMemories } from './memorySearch';
 import { claude, errorMessage, fallbackParams, responseText, usageOf } from './claude';
 import { openrouterChat } from './openrouter';
+import { correctionRequest, extractQuestionnaire, questionnaireContext } from './questionnaireChat';
 import { store } from './store';
 
 /** Ce que l'agent sait de la discussion éditoriale (dates et réseaux de la semaine). */
@@ -23,6 +24,7 @@ export const systemPrompt = async (db: Db, agent: Agent, conv: Conversation, que
     `Tu échanges dans le cockpit avec le responsable du studio${project ? `, au sujet du projet « ${project.name} » : ${project.summary} Objectif : ${project.objective}` : ''}.${restaurant ? ` Restaurant concerné : ${restaurant.name}.` : ''}`,
     'Réponds en français, de façon brève et concrète. Depuis cette discussion, tu ne peux lancer aucune action : si on te demande d’agir, dis ce que tu ferais et ce qui doit être validé. N’invente pas d’avancement ni de chiffres que tu ne connais pas.',
     editorialContext(conv),
+    questionnaireContext(conv),
     context && `Consignes permanentes de l'agent (définies par le studio) :\n${context}`,
   ]
     .filter(Boolean)
@@ -44,14 +46,15 @@ export const history = (conv: Conversation) => {
   return first === -1 ? [] : turns.slice(first);
 };
 
-export const generate = async (agent: Agent, system: string, messages: { role: 'user' | 'assistant'; content: string }[]) => {
+/** `long` : réponse qui contient un document complet (questionnaire), plus longue et plus réfléchie qu'un échange. */
+export const generate = async (agent: Agent, system: string, messages: { role: 'user' | 'assistant'; content: string }[], long = false) => {
   const { provider, model } = agent.models.chat;
-  if (provider === 'openrouter') return openrouterChat({ model, system, messages, maxTokens: 4000 });
+  if (provider === 'openrouter') return openrouterChat({ model, system, messages, maxTokens: long ? 16000 : 4000 });
   const message = await claude().beta.messages.create({
     model,
-    max_tokens: 16000,
+    max_tokens: long ? 32000 : 16000,
     // Une discussion n'a pas besoin d'un raisonnement poussé : effort bas, réponse plus rapide et moins chère.
-    output_config: { effort: 'low' },
+    output_config: { effort: long ? 'medium' : 'low' },
     system,
     messages: messages as Anthropic.Beta.BetaMessageParam[],
     ...fallbackParams(model),
@@ -122,6 +125,36 @@ ${agent.name} : ${answer}
   console.log(`[chat] ${agent.name} a mémorisé : ${facts.join(' | ')}`);
 };
 
+/**
+ * Conception de questionnaire : la version complète proposée est vérifiée ; invalide, l'agent la corrige une fois.
+ * Le message affiché n'en garde que le résumé. Renvoie le texte du message.
+ */
+const storeQuestionnaireReply = async (
+  agent: Agent,
+  conv: Conversation,
+  system: string,
+  messages: { role: 'user' | 'assistant'; content: string }[],
+  raw: string,
+) => {
+  let result = extractQuestionnaire(raw);
+  if (result.errors.length) {
+    console.warn(`[questionnaire] version invalide de ${agent.name}, correction demandée : ${result.errors.join(' | ')}`);
+    const retry = await generate(agent, system, [...messages, { role: 'assistant', content: raw }, { role: 'user', content: correctionRequest(result.errors) }], true);
+    const corrected = extractQuestionnaire(retry.text);
+    result = { text: result.text, spec: corrected.spec, errors: corrected.spec ? corrected.errors : result.errors };
+  }
+  const text = result.text || 'Voici la nouvelle version du questionnaire.';
+  store.mutate(({ db: d }) => {
+    pushAgentReply(d, conv.id, text);
+    if (result.spec && !result.errors.length) setQuestionnaireSpec(d, conv.id, result.spec);
+    else if (result.errors.length)
+      d.conversations
+        .find((c) => c.id === conv.id)
+        ?.messages.push({ id: uid('msg'), from: 'system', text: `La version proposée n’a pas pu être enregistrée : ${result.errors.slice(0, 3).join(' ; ')}. Demandez à l’agent de la renvoyer.`, date: new Date().toISOString() });
+  });
+  return text;
+};
+
 /** Fait répondre l'agent de la conversation ; le résultat (ou l'erreur) est ajouté à la discussion. */
 export const replyToConversation = async (conversationId: string) => {
   const db = store.snapshot;
@@ -131,9 +164,11 @@ export const replyToConversation = async (conversationId: string) => {
   const messages = history(conv);
   const lastQuestion = [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
   try {
-    const { text, usage } = await generate(agent, await systemPrompt(db, agent, conv, lastQuestion), messages);
-    if (!text) throw new Error('Réponse vide de l’agent.');
-    store.mutate(({ db: d }) => pushAgentReply(d, conversationId, text));
+    const system = await systemPrompt(db, agent, conv, lastQuestion);
+    const { text: raw, usage } = await generate(agent, system, messages, Boolean(conv.questionnaire));
+    if (!raw) throw new Error('Réponse vide de l’agent.');
+    const text = conv.questionnaire ? await storeQuestionnaireReply(agent, conv, system, messages, raw) : raw;
+    if (!conv.questionnaire) store.mutate(({ db: d }) => pushAgentReply(d, conversationId, text));
     void captureDiscussionIdeas(agent, conv, text).catch((err) => console.error('[éditorial] pistes non relevées :', errorMessage(err)));
     console.log(`[chat] ${agent.name} a répondu (${usage.model}, ${usage.inputTokens}+${usage.outputTokens} tokens, ~${usage.costUsd} $)`);
     // Après la réponse, sans la retarder ; un échec ne touche pas la discussion.

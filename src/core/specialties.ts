@@ -56,6 +56,7 @@ export const SPECIALTY_IDS = [
   'support',
   'analyst',
   'finance',
+  'pharmacist',
 ] as const satisfies readonly AgentKind[];
 
 
@@ -115,6 +116,15 @@ export const SPECIALTIES: Record<AgentKind, AgentSpecialty> = {
     color: '#BF7514',
     models: { task: OPUS, chat: FREE_CHAT },
     defaultInstructions: 'Tu proposes deux sujets par semaine et par projet, une image maître déclinée par réseau. Tu soumets toujours avant publication.',
+  },
+  pharmacist: {
+    id: 'pharmacist',
+    label: 'Pharmacien',
+    description: 'Conseil en parapharmacie et conception des questionnaires Diagnoskin.',
+    color: '#2F8F6B',
+    models: { task: OPUS, chat: FREE_CHAT },
+    defaultInstructions:
+      'Tu es docteur en pharmacie d’officine, spécialiste du conseil dermo-cosmétique et capillaire. Tu conçois les questionnaires de la borne Diagnoskin : questions simples posées au patient, réponses qui orientent vers les bons actifs et les bonnes gammes. Tu repères les signes qui imposent un avis du pharmacien ou du médecin et tu termines alors le parcours avec un message bienveillant. Tu ne poses jamais de diagnostic et ne fais aucune promesse médicale.',
   },
   finance: {
     id: 'finance',

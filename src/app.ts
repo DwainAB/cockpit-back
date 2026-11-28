@@ -4,6 +4,7 @@ import { config } from './config';
 import { errorHandler } from './http';
 import { serveUpload } from './uploads';
 import { contents } from './routes/contents';
+import { diagnoskin } from './routes/diagnoskin';
 import { meetings } from './routes/meetings';
 import { agents, conversations, notifications, projects, settings } from './routes/misc';
 import { drafts } from './routes/drafts';
@@ -29,6 +30,7 @@ export const createApp = () => {
   const api = express.Router();
   // Les routes spécifiques sont montées avant la lecture générique des collections.
   api.use('/restaurants', restaurants);
+  api.use('/diagnoskin', diagnoskin);
   api.use('/tasks', tasks);
   api.use('/contents', contents);
   api.use('/meetings', meetings);
