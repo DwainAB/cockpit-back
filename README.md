@@ -4,12 +4,14 @@ API Node.js du cockpit : dossiers de sites, agents IA (webdesign, développeur),
 
 ## Démarrage
 
+Avec Docker : un projet `cockpit` qui lance l'API (`cockpit-server`) et sa base PostgreSQL (`cockpit-db`).
+
 ```bash
-npm install
-createdb cockpit       # base locale du cockpit (tables créées au démarrage)
 cp .env.example .env   # puis renseigner les clés
-npm run dev            # http://localhost:4000/api
+docker compose -f docker-compose.local.yml up -d   # API http://localhost:4000/api, aperçus :4100, base :5434
 ```
+
+Ensuite, démarre ou arrête le projet depuis Docker Desktop. Le code est monté dans le conteneur, donc l'API se relance à chaque modification. Le conteneur installe les dépendances avec `npm ci` : garde `package-lock.json` à jour. Les tables sont créées au démarrage.
 
 ## Production
 
